@@ -1,5 +1,7 @@
 # Find Session and durable pins
 
+Inbox surfaces sessions waiting for the user ahead of unread replies and errors. Find Session (⌘K) searches every loaded session by title, folder or ID and opens the chosen one without disturbing the open panes. Pinned sessions stay listed past the age and count limits and across restarts, and show as Unavailable when their files are gone.
+
 ## Sub-features
 
 - `inbox-waiting`: Inbox includes Waiting before unread errors/replies, counts each session once and retains Waiting after viewing.

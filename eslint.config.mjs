@@ -55,8 +55,142 @@ function boundaryRule({ files, allowNode, denyDesktop = false, message }) {
   return { files, rules: { 'no-restricted-imports': ['error', { paths, patterns }] } }
 }
 
+// Project rules from AGENTS.md that a lint can check. They use typescript-eslint's copy of
+// no-restricted-imports, so they add to the boundary rule above instead of replacing it, and
+// type-only imports stay allowed. Each file gets exactly one of the groups below.
+const SOURCES = ['src/**/*.{ts,tsx}', 'remote/web/src/**/*.{ts,tsx}']
+const TESTS = [
+  '**/*.test.{ts,tsx}',
+  '**/*test-support.ts',
+  '**/test-records.ts',
+  '**/test-setup.ts'
+]
+const ACCESS_GATE = ['src/main/sessions/access.ts']
+const STATE_STORE = ['src/main/sessions/state-store.ts']
+const SQLITE_READER = ['src/main/sessions/antigravity-workspaces.ts']
+const LOOPBACK_SERVERS = [
+  'src/main/remote/listener.ts',
+  'src/main/remote/preview/preview-server.ts'
+]
+
+const withNode = (names) => names.flatMap((name) => [name, `node:${name}`])
+const noNetwork = withNode(['http', 'https', 'net', 'tls', 'dgram', 'http2'])
+  .concat(['undici', 'ws'])
+  .map((name) => ({
+    name,
+    message:
+      'AgentPeek makes no network requests. Only the Remote View listener and the preview server open a loopback server.'
+  }))
+const serverOnly = [
+  ...noNetwork.filter((rule) => rule.name !== 'node:http'),
+  {
+    name: 'node:http',
+    allowImportNames: ['createServer'],
+    message: 'The loopback servers may only create a server, never send a request.'
+  }
+]
+const noSqlite = [
+  {
+    name: 'node:sqlite',
+    message:
+      'Only antigravity-workspaces.ts opens SQLite, on an in-memory copy read through the access gate.'
+  }
+]
+const noBackgroundFeatures = [
+  {
+    name: 'electron',
+    importNames: ['Tray', 'autoUpdater', 'crashReporter', 'net', 'netLog'],
+    message: 'AgentPeek has no tray or menu bar item, auto-update, telemetry, or network requests.'
+  }
+]
+const fsOnly = (allowImportNames) =>
+  withNode(['fs', 'fs/promises']).map((name) => ({
+    name,
+    allowImportNames,
+    message:
+      'Tool files are opened only through access.ts (allowlisted, read-only). Other session code may only list, stat and watch; AgentPeek writes only its own state in state-store.ts.'
+  }))
+const discoveryFsOnly = fsOnly(['constants', 'lstat', 'readdir', 'realpath', 'stat', 'watch'])
+
+function projectRules(files, ignores, paths) {
+  return {
+    files,
+    ignores: [...TESTS, ...ignores],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { paths: paths.map((path) => ({ ...path, allowTypeImports: true })) }
+      ]
+    }
+  }
+}
+
+const projectImportRules = [
+  projectRules(
+    ['src/main/sessions/**/*.ts'],
+    [...ACCESS_GATE, ...STATE_STORE, ...SQLITE_READER],
+    [...noNetwork, ...noSqlite, ...noBackgroundFeatures, ...discoveryFsOnly]
+  ),
+  projectRules(
+    ACCESS_GATE,
+    [],
+    [...noNetwork, ...noSqlite, ...fsOnly(['constants', 'open', 'realpath'])]
+  ),
+  projectRules(STATE_STORE, [], [...noNetwork, ...noSqlite]),
+  projectRules(SQLITE_READER, [], [...noNetwork, ...discoveryFsOnly]),
+  projectRules(LOOPBACK_SERVERS, [], [...serverOnly, ...noSqlite, ...noBackgroundFeatures]),
+  projectRules(
+    SOURCES,
+    ['src/main/sessions/**', ...LOOPBACK_SERVERS],
+    [...noNetwork, ...noSqlite, ...noBackgroundFeatures]
+  ),
+  {
+    // Conversation text is never logged, so nothing in the app logs at all.
+    files: SOURCES,
+    ignores: TESTS,
+    rules: { 'no-console': 'error' }
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: TESTS,
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((name) => ({
+          name,
+          message: 'AgentPeek makes no network requests.'
+        }))
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'fetch', message: 'AgentPeek makes no network requests.' },
+        {
+          object: 'globalThis',
+          property: 'fetch',
+          message: 'AgentPeek makes no network requests.'
+        }
+      ]
+    }
+  },
+  {
+    files: ['src/main/**/*.ts'],
+    ignores: TESTS,
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='setLoginItemSettings']",
+          message: 'AgentPeek runs only when the user opens it: no login item.'
+        }
+      ]
+    }
+  }
+]
+
 export default defineConfig(
-  { ignores: ['out/', 'dist/', 'coverage/', 'plan/', 'docs/'] },
+  {
+    ignores: ['out/', 'dist/', 'coverage/', 'plan/', 'docs/', 'test-results/', 'playwright-report/']
+  },
 
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
@@ -87,6 +221,7 @@ export default defineConfig(
   },
 
   boundaries.map(boundaryRule),
+  projectImportRules,
 
   // Turns off style rules that Prettier handles. Keep this last.
   prettier

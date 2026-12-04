@@ -6,7 +6,11 @@ export default defineConfig({
       {
         test: {
           name: 'node',
-          include: ['src/{core,main,preload,shared}/**/*.test.ts', 'scripts/fixture/*.test.mjs'],
+          include: [
+            'src/{core,main,preload,shared}/**/*.test.ts',
+            'scripts/*.test.mjs',
+            'scripts/fixture/*.test.mjs'
+          ],
           environment: 'node'
         }
       },

@@ -40,7 +40,10 @@ unfocused while you work (focus is then emulated, so use a normal run for accept
 ### Project layout
 
 Only the main process touches files and the system; the window shows what it is sent. ESLint
-enforces these import rules, and tests sit next to the code as `*.test.ts(x)`.
+enforces these import rules. It also rejects network clients, `console`, tray, auto-update and
+login-item APIs, and file access in `src/main/sessions` beyond listing and `stat` outside
+`access.ts` and `state-store.ts`. Tests sit next to the code as `*.test.ts(x)`;
+`scripts/agent-docs.test.mjs` checks the agent documents against the code.
 
 | Folder              | What runs there                                                     | It may import             |
 | ------------------- | ------------------------------------------------------------------- | ------------------------- |

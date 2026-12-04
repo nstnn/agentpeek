@@ -494,6 +494,10 @@ describe('IPC trust boundary', () => {
     await expect(s.invoke(channel, args)).rejects.toThrow('Invalid AgentPeek request')
     s.expectNoEffects()
   })
+  it('covers every registered handler with the sender and argument checks above', () => {
+    const tested = new Set(requests.map(([channel]) => channel))
+    expect([...setup().handlers.keys()].filter((channel) => !tested.has(channel))).toEqual([])
+  })
   it('registers no generic Remote View channel', () => {
     const s = setup()
     const remoteChannels = [...s.handlers.keys()].filter((channel) => /remote/i.test(channel))
