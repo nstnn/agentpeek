@@ -23,6 +23,8 @@ export type MenuCommand =
   | 'back'
   | 'settings'
   | 'quick-open'
+  /** View > Reload Sessions also shows the list in its live order. */
+  | 'resort-list'
   | { type: 'open-primary'; key: SessionKey }
   | { type: 'open-secondary'; key: SessionKey }
   | { type: 'close-secondary' }

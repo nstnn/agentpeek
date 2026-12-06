@@ -53,7 +53,7 @@ export function SessionList({
     head,
     tail,
     remember: rememberScroll
-  } = useListAnchor(selectedId, state.snapshot, hidden)
+  } = useListAnchor(selectedId, state.snapshot, hidden, state.listResetVersion)
   const openContextMenu = async (session: Session) => {
     // Commit before the native popup can suspend renderer painting.
     flushSync(() => setContextKey(sessionKeyToString(session.key)))

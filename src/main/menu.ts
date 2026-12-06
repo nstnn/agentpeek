@@ -139,7 +139,10 @@ export function buildMenuTemplate(options: {
       label: 'Reload Sessions',
       accelerator: 'CommandOrControl+R',
       enabled: true,
-      click: options.reload
+      click: () => {
+        options.reload()
+        options.command('resort-list')
+      }
     },
     { type: 'separator' },
     {

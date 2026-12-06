@@ -13,7 +13,13 @@ import {
 import { sessionKeyToString, type Session } from '../../core/session'
 import { AGENT_TOOLS } from '../../core/tools'
 import { buildView } from '../../core/views'
-import { createSessionsStore, displayedGroups, sameKey, type SessionsStore } from './sessions-store'
+import {
+  createSessionsStore,
+  displayedGroups,
+  listOutOfOrder,
+  sameKey,
+  type SessionsStore
+} from './sessions-store'
 import { toolName, VIEW_NAMES } from './session-display'
 import { Sidebar, SessionBanners, EmptyList, SessionRangeFootnote } from './session-panels'
 import { SessionList } from './SessionList'
@@ -290,6 +296,7 @@ export function App({ store: suppliedStore }: { store?: SessionsStore }): JSX.El
   }
   const contents = buildView(snapshot?.sessions ?? [], view, filter)
   const groups = displayedGroups(state)
+  const outOfOrder = listOutOfOrder(state, groups)
   const sessions = contents.groups.flatMap((group) => group.sessions)
   const attention = sessions.filter(
     (s) => s.attention.waiting || s.attention.error || s.attention.newReply
@@ -563,6 +570,24 @@ export function App({ store: suppliedStore }: { store?: SessionsStore }): JSX.El
               <p className="strip warning" role="status">
                 {state.actionError}
               </p>
+            )}
+            {groups.length > 0 && outOfOrder && (
+              // Zero-height host: the button floats over the list without moving any row.
+              <div className="list-resort">
+                <button
+                  type="button"
+                  aria-keyshortcuts="Meta+R"
+                  title="The selected session is held in its earlier place. Re-sort to show the live order (⌘R)."
+                  onClick={() => {
+                    store.resortList()
+                    navigation.current
+                      ?.querySelector<HTMLElement>('.list-scroll')
+                      ?.focus({ preventScroll: true })
+                  }}
+                >
+                  Order changed · Re-sort
+                </button>
+              </div>
             )}
             {groups.length > 0 ? (
               <SessionList

@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { AppSnapshot } from '../../shared/api'
 
-/** Keep the selected row at the same viewport position when earlier groups change size. */
+/**
+ * Keep the selected row at the same viewport position when earlier groups change size. A new
+ * `resetVersion` (Re-sort) drops the anchor and its spacers and returns to the top instead.
+ */
 export function useListAnchor(
   selectedId: string | null,
   snapshot: AppSnapshot | null,
-  hidden = false
+  hidden = false,
+  resetVersion = 0
 ) {
   const list = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const tail = useRef<HTMLDivElement>(null)
   const anchor = useRef<{ key: string; offset: number; snapshot: AppSnapshot | null } | null>(null)
+  const appliedReset = useRef(resetVersion)
   const remember = useCallback(() => {
     if (hidden) return
     const container = list.current
@@ -33,7 +38,12 @@ export function useListAnchor(
     if (!container || !before || !after) return
     const old = anchor.current
     const row = selectedId && document.getElementById(`session-${selectedId}`)
-    if (!row || old?.key !== selectedId) {
+    if (appliedReset.current !== resetVersion) {
+      appliedReset.current = resetVersion
+      before.style.height = '0px'
+      after.style.height = '0px'
+      container.scrollTop = 0
+    } else if (!row || old?.key !== selectedId) {
       before.style.height = '0px'
       after.style.height = '0px'
     } else if (old.snapshot !== snapshot) {

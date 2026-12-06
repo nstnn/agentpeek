@@ -25,6 +25,8 @@ export interface RendererState {
   secondarySelection: Selection | null
   placementVersion: number
   listSelection: Selection | null
+  /** Bumped by Re-sort; the list then drops its scroll anchor and returns to the top. */
+  listResetVersion: number
   /** Null while browsing; source loss retains the pane identity, not a valid action target. */
   activePane: PaneId | null
   targetGeneration: number
@@ -57,6 +59,7 @@ export function createSessionsStore(api: AgentPeekApi) {
     secondarySelection: null,
     placementVersion: 0,
     listSelection: null,
+    listResetVersion: 0,
     activePane: null,
     targetGeneration: 0,
     targetReady: false,
@@ -198,6 +201,10 @@ export function createSessionsStore(api: AgentPeekApi) {
             store.openSearch()
             return
           }
+          if (command === 'resort-list') {
+            store.resortList()
+            return
+          }
           if (state.searchOpen) return
           if (command === 'settings') {
             store.openSettings()
@@ -254,8 +261,30 @@ export function createSessionsStore(api: AgentPeekApi) {
       sendDetailOpen(state.detailOpen)
     },
     setView(this: void, view: ViewId) {
-      emit({ view, listSelection: null, focusedProject: null, actionError: null })
+      // Choosing the view already shown re-sorts it instead of dropping the selected row.
+      if (view === state.view) store.resortList()
+      else emit({ view, listSelection: null, focusedProject: null, actionError: null })
       store.showSessions()
+    },
+    /** Shows the live order: a held row moves to its sorted slot, or leaves if it no longer belongs. */
+    resortList(this: void) {
+      const cursor = state.listSelection
+      const group =
+        cursor &&
+        currentGroups(state).find((g) => g.sessions.some((s) => sameKey(s.key, cursor.session.key)))
+      emit({
+        listSelection:
+          cursor && group
+            ? {
+                ...cursor,
+                group: group.id,
+                index: group.sessions.findIndex((s) => sameKey(s.key, cursor.session.key))
+              }
+            : null,
+        focusedProject: null,
+        actionError: null,
+        listResetVersion: state.listResetVersion + 1
+      })
     },
     setFilter(this: void, filter: ToolFilter) {
       emit({ filter, listSelection: null, focusedProject: null, actionError: null })
@@ -600,4 +629,14 @@ export function displayedGroups(state: RendererState): ListGroup[] {
   }
   group.sessions.splice(Math.min(anchor.index, group.sessions.length), 0, anchor.session)
   return groups.filter((g) => g.sessions.length > 0)
+}
+
+/** True while a held row keeps the displayed list out of its live order or membership. */
+export function listOutOfOrder(
+  state: RendererState,
+  displayed: ListGroup[] = displayedGroups(state)
+): boolean {
+  const order = (groups: ListGroup[]) =>
+    JSON.stringify(groups.map((g) => [g.id, g.sessions.map((s) => sessionKeyToString(s.key))]))
+  return order(displayed) !== order(currentGroups(state))
 }
