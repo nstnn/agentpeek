@@ -84,7 +84,8 @@ describe('application menu', () => {
       ['view:active'],
       ['view:inbox'],
       ['view:pinned'],
-      ['view:all']
+      ['view:all'],
+      ['resort-list']
     ])
     expect(opts.reload).toHaveBeenCalledOnce()
     expect(view.find((item) => item.id === 'reload-sessions')?.enabled).toBe(true)

@@ -954,6 +954,32 @@ button[aria-disabled='true'] {
   border: 0;
   padding: 0 3px;
 }
+.list-resort {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+  display: flex;
+  justify-content: center;
+}
+.list-resort button {
+  position: absolute;
+  top: 6px;
+  max-width: calc(100% - 20px);
+  padding: 3px 10px;
+  border: 1px solid var(--sep);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 8px #0002;
+}
+.list-resort button:hover {
+  background: var(--info-bg);
+}
 .list-scroll {
   container: session-list / inline-size;
   flex: 1;

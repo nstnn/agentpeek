@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createSessionsStore, displayedGroups } from './sessions-store'
+import { createSessionsStore, displayedGroups, listOutOfOrder } from './sessions-store'
 import { fakeApi, NOW, session, snapshot } from '../test-support'
 import { buildView } from '../../core/views'
 
@@ -98,6 +98,65 @@ describe('renderer subscription lifetime', () => {
     store.setFilter('claude')
     expect(store.getSnapshot().selection?.session.key).toEqual(b.key)
     expect(displayedGroups(store.getSnapshot())).toEqual([])
+    off()
+  })
+
+  it('re-sorts a held row into its live slot from Re-sort, the current view and Reload Sessions', async () => {
+    const at = (id: string, lastActivityAt: number) =>
+      session(id, { summary: { ...session(id).summary, lastActivityAt } })
+    const fake = fakeApi(snapshot([at('a', NOW - 1000), at('b', NOW - 2000)]))
+    const store = createSessionsStore(fake.api)
+    const off = store.subscribe(vi.fn())
+    await Promise.resolve()
+    store.setView('all')
+    const ids = () => displayedGroups(store.getSnapshot())[0]?.sessions.map((s) => s.key.id)
+    const cursor = () => store.getSnapshot().listSelection
+    store.select(at('b', NOW - 2000), displayedGroups(store.getSnapshot()))
+    expect(listOutOfOrder(store.getSnapshot())).toBe(false)
+
+    fake.push(snapshot([at('a', NOW - 1000), at('b', NOW)]))
+    expect(ids()).toEqual(['a', 'b'])
+    expect(listOutOfOrder(store.getSnapshot())).toBe(true)
+    store.resortList()
+    expect(ids()).toEqual(['b', 'a'])
+    expect(cursor()).toMatchObject({ session: { key: { id: 'b' } }, index: 0 })
+    expect(listOutOfOrder(store.getSnapshot())).toBe(false)
+    expect(store.getSnapshot().listResetVersion).toBe(1)
+
+    fake.push(snapshot([at('a', NOW + 1000), at('b', NOW)]))
+    expect(listOutOfOrder(store.getSnapshot())).toBe(true)
+    store.setView('all')
+    expect(ids()).toEqual(['a', 'b'])
+    expect(cursor()).toMatchObject({ session: { key: { id: 'b' } }, index: 1 })
+    expect(store.getSnapshot()).toMatchObject({ view: 'all', listResetVersion: 2 })
+
+    fake.push(snapshot([at('a', NOW + 1000), at('b', NOW + 2000)]))
+    expect(listOutOfOrder(store.getSnapshot())).toBe(true)
+    fake.command('resort-list')
+    expect(ids()).toEqual(['b', 'a'])
+    expect(store.getSnapshot().listResetVersion).toBe(3)
+    expect(store.getSnapshot().selection?.session.key.id).toBe('b')
+    off()
+  })
+
+  it('lets Re-sort drop a held row that left the view while its reading pane stays open', async () => {
+    const unread = session('done', {
+      activity: { state: 'idle' },
+      attention: { waiting: false, error: false, newReply: true }
+    })
+    const fake = fakeApi(snapshot([unread]))
+    const store = createSessionsStore(fake.api)
+    const off = store.subscribe(vi.fn())
+    await Promise.resolve()
+    store.setView('inbox')
+    store.activate(unread, displayedGroups(store.getSnapshot()))
+    fake.push(snapshot([{ ...unread, attention: { ...unread.attention, newReply: false } }]))
+    expect(displayedGroups(store.getSnapshot())).toHaveLength(1)
+    expect(listOutOfOrder(store.getSnapshot())).toBe(true)
+    store.resortList()
+    expect(displayedGroups(store.getSnapshot())).toEqual([])
+    expect(store.getSnapshot().listSelection).toBeNull()
+    expect(store.getSnapshot().selection?.session.key.id).toBe('done')
     off()
   })
 })
